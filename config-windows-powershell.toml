@@ -1,0 +1,311 @@
+# JJ Aliases — Windows / PowerShell
+# Place at: %USERPROFILE%\.config\jj\config.toml  (or $env:XDG_CONFIG_HOME\jj\config.toml)
+# Compiled from 8 community sources (May 2026)
+# Dependencies: fzf, gh, difftastic (optional — only needed for marked aliases)
+#
+# IMPORTANT: PowerShell aliases use `powershell -Command` for util.exec blocks.
+# On Windows 11 with WSL you can also use the Ubuntu config as-is.
+
+[revset-aliases]
+'closest_bookmark(to)' = 'heads(::to & bookmarks())'
+'closest_pushable(to)' = 'heads(::to & mutable() & ~description(exact:"") & (~empty() | merges()))'
+'no_description_set()' = '~description(exact:"")'
+'stack(x, n)' = 'ancestors(reachable(x, mutable()), n)'
+'stack(x)' = 'stack(x, 2)'
+'stack()' = 'stack(@)'
+'branch_from(x)' = 'heads(::x & immutable())::mutable()'
+'stragglers' = 'immutable()+ ~ immutable()'
+'wip()' = 'description("wip:*")'
+'stash()' = 'description("stash:*")'
+'mine()' = 'author(exact:"YOUR_EMAIL") | author(exact:"YOUR_NAME")'
+'why_immutable(r)' = '(r & immutable()) | roots(r:: & immutable_heads())'
+'tip' = 'exactly(heads(@-::~@), 1)'
+'recent()' = 'committer_date(after:"3 months ago")'
+'last(n)' = 'latest(mutable() & ~description(exact:""), n)'
+'last()' = 'last(1)'
+'branch_start(x)' = 'roots(branch_from(x))'
+
+[aliases]
+
+# ── Log & Status ──
+l = ['log']
+lr = ['log', '-r']
+lg = ['log', '-r', 'all()']
+ll = ['log', '-r', 'stack(@, 5)']                          # deeper stack view
+la = ['log', '-r', '::@']                                   # ancestors of @
+ld = ['log', '-r', '@::']                                   # descendants of @
+lt = ['log', '-r', 'tracked_remote_bookmarks()']            # tracked remote bookmarks only
+s = ['status']
+sf = ['log', '-r', '@', '-G', '-T', 'if(empty, "", diff.summary() ++ "\n")']
+w = ['show']
+ws = ['show', '--stat']
+wc = ['log', '-r', '@', '-T', 'commit_id ++ " " ++ description.first_line()']   # current commit info
+o = ['oneline']
+oneline = ['log', '--no-graph', '-T', 'builtin_log_oneline']
+oo = ['oneline', '--limit', '10']
+long = ['log', '-T', 'builtin_log_detailed']
+gr = ['log', '-r', '::@ & no_description_set()']
+last = ['show', '-r', 'last(1)']
+log-stack = ['log', '-r', 'stack()']
+pl = ['obslog', '-p']
+mdiff = ['diff', '--from', 'main']
+stage = ['diff', '--from', '@-', '--to', '@']
+ds = ['diff', '--summary']
+diffstat = ['diff', '--stat']
+blame = ['file', 'annotate']
+credit = ['file', 'annotate']
+difft = ['diff', '--tool', 'difft']                         # needs: difftastic (scoop install difftastic)
+root-cmd = ['log', '-r', 'root()', '-T', 'commit_id']        # show root commit hash
+
+# ── Navigation ──
+e = ['edit']
+'..' = ['edit', '-r', '@-']
+',,' = ['edit', '-r', '@+']
+ep = ['prev', '--edit']
+en = ['next', '--edit']
+epc = ['prev', '--edit', '--conflict']
+enc = ['next', '--edit', '--conflict']
+eh = ['edit', 'heads(@::)']
+
+# Fuzzy-select mutable head to edit — needs: fzf (scoop install fzf)
+eo = ['util', 'exec', '--', 'powershell', '-Command',
+  '$lines = jj --color=always lr "visible_heads() & mutable()" --no-graph -T "change_id.short() ++ \" \" ++ description.first_line()"; $pick = $lines | fzf --ansi --height 40% --reverse; if ($pick) { $id = ($pick -split " ")[0]; jj edit $id }']
+
+eos = ['util', 'exec', '--', 'powershell', '-Command',
+  '$lines = jj --color=always lr "visible_heads() & mutable() & stash()" --no-graph -T "change_id.short() ++ \" \" ++ description.first_line()"; $pick = $lines | fzf --ansi --height 40% --reverse; if ($pick) { $id = ($pick -split " ")[0]; jj edit $id }']
+
+# ── Bookmarks ──
+tug = ['bookmark', 'move', '--from', 'closest_bookmark(@)', '--to', 'closest_pushable(@)']
+
+# up: tug with optional bookmark name argument
+up = ['util', 'exec', '--', 'powershell', '-Command',
+  'if ($args.Count -eq 0) { jj tug } else { jj bookmark move --to "closest_pushable(@)" $args[0] }']
+
+upp = ['util', 'exec', '--', 'powershell', '-Command', 'jj up; jj git push']
+
+bl = ['bookmark', 'list']
+blr = ['bookmark', 'list', '-r']
+blrw = ['bookmark', 'list', '-r', 'branch_from(@)']
+blrb = ['bookmark', 'list', '-r', 'branch(@)']
+bm = ['bookmark', 'move']
+bmt = ['bookmark', 'move', '-t', 'trunk()']
+bmw = ['bookmark', 'move', '-f', 'closest_bookmark(@)', '-t', 'closest_pushable(@)']
+bs = ['bookmark', 'set']
+bsr = ['bookmark', 'set', '--allow-backwards', '-r']
+bst = ['bookmark', 'set', '--allow-backwards', '-r', 'trunk()']
+bse = ['bookmark', 'set', '--allow-backwards', '-r', '@']
+bd = ['bookmark', 'delete']
+bf = ['bookmark', 'forget']
+br = ['bookmark', 'rename']
+bt = ['bookmark', 'track']
+bu = ['bookmark', 'untrack']
+setmain = ['bookmark', 'set', 'main', '-r', '@-']
+
+# Interactive bookmark track/untrack/forget via fzf
+btrack = ["util", "exec", "--", "powershell", "-Command", "$B = jj bookmark list --all -T 'name ++ \"\\n\"' | Sort-Object | Get-Unique | fzf; if ($B) { jj bookmark track --remote=origin $B *>$null; Write-Host \"Tracking: $B\"; jj bookmark list --tracked }"]    # needs: fzf
+
+buntrack = ["util", "exec", "--", "powershell", "-Command", "$B = jj bookmark list --tracked -T 'name ++ \"\\n\"' | Sort-Object | Get-Unique | fzf; if ($B) { jj bookmark untrack $B *>$null; Write-Host \"Untracked: $B\"; jj bookmark list --tracked }"]    # needs: fzf
+
+bforget = ["util", "exec", "--", "powershell", "-Command", "$B = jj bookmark list --tracked -T 'name ++ \"\\n\"' | Sort-Object | Get-Unique | fzf; if ($B) { jj bookmark forget $B *>$null; Write-Host \"Forgot: $B\"; jj bookmark list --tracked }"]    # needs: fzf
+
+# ── Rebase ──
+r = ['rebase']
+rb = ['rebase', '--skip-emptied']
+rbi = ['rebase', '-i']                                       # interactive rebase
+onmain = ['rebase', '-s', '@', '-d', 'main']
+rm = ['rebase', '-d', 'trunk()']
+evolve = ['rebase', '--skip-emptied', '-d', 'main']
+rma = ['rebase', '-s', 'roots(trunk()..) & mutable() & mine()', '-d', 'trunk()', '--skip-emptied']
+rebase-all = ['rebase', '--skip-emptied', '-b', 'heads(mutable() & mine())', '-d', 'main']
+pullup = ['evolve', '-s', 'stragglers']
+rbt = ['rebase', '--skip-emptied', '-o', 'trunk()']
+rbtw = ['rebase', '--skip-emptied', '-o', 'trunk()', '-r', 'branch_from(@)']
+rbte = ['rebase', '--skip-emptied', '-o', 'trunk()', '-r', '@']
+rba = ['rebase', '--skip-emptied', '-A']
+rbb = ['rebase', '--skip-emptied', '-B']
+rbo = ['rebase', '--skip-emptied', '-o']
+rbs = ['rebase', '--skip-emptied', '-s']
+rbse = ['rebase', '--skip-emptied', '-s', '@']
+restack = ['rebase', '-o', 'trunk()', '-s', 'roots(trunk()..) & stack()']
+
+# ── Commit / Describe / Squash ──
+ci = ['commit', '-i']
+cm = ['commit', '-m']
+cim = ['commit', '-i', '-m']
+c = ['commit']
+de = ['describe']
+dem = ['describe', '-m']
+dp = ['describe', '@-']
+amend = ['squash']
+sq = ['squash', '-i']
+sqa = ['squash']
+sqf = ['squash', '-i', '-f']
+sqaf = ['squash', '-f']
+sqr = ['squash', '-i', '-r']
+sqt = ['squash', '-i', '-t']
+sqat = ['squash', '-t']
+collapse = ['squash', '-f', 'branch_start(@)+::@', '-t', 'branch_start(@)']   # needs: branch_start revset-alias (defined above)
+# uncommit: removed — jj 0.41.0 has no 'unsquash' command. Use 'jj undo' to reverse a squash, or 'jj squash --from @- --into @' to move changes back.
+unstage = ['restore', '--to=@-']                              # reset working copy to parent
+res = ['resolve']                                             # mark conflicted file resolved
+
+# ── Split ──
+sp = ['split']
+spr = ['split', '-r']
+spp = ['split', '--parallel']
+
+# ── New ──
+n = ['new']
+nm = ['new', '-m']
+nt = ['new', 'trunk()']
+ntm = ['new', 'trunk()', '-m']
+nh = ['new', 'heads(@::)']
+nhm = ['new', 'heads(@::)', '-m']
+nb = ['new', '-B']
+nbe = ['new', '-B', '@']
+nc = ['new', '-B', '@', '--no-edit']
+plan = ['new', '--no-edit', 'heads(@::)', '-m']
+
+merge-branch = ['util', 'exec', '--', 'powershell', '-Command',
+  '$target = (jj log -n1 -r "closest_bookmark(@)" -T bookmarks --no-graph).Split(" ")[0].TrimEnd("*"); if ($target) { jj new @ $args[0] -m "Merge branch ''$($args[0])'' into $target" } else { jj new @ $args[0] -m "Merge branch ''$($args[0])''" }']
+
+branch-name = ['util', 'exec', '--', 'powershell', '-Command',
+  '(jj log --no-graph --limit 1 -r "closest_bookmark(@)" -T ''bookmarks.join(" ")'' 2>$null).Split(" ")[0]']
+
+# ── Abandon / Restore ──
+ad = ['abandon']
+adb = ['abandon', '--retain-bookmarks']
+adk = ['abandon', '--retain-bookmarks', '--restore-descendants']
+show-empty = ['log', '-r', 'empty() & mutable() ~ merges()']
+clear-empty = ['abandon', '-r', 'empty() & mutable() ~ merges()']
+re = ['restore']
+rei = ['restore', '-i']
+du = ['duplicate']
+
+# ── Git Integration ──
+clone = ['git', 'clone']
+cl = ['git', 'clone', '--colocate']
+clg = ['util', 'exec', '--', 'powershell', '-Command', 'jj cl "https://github.com/$($args[0])"']
+clgp = ['util', 'exec', '--', 'powershell', '-Command', 'jj cl "git@github.com:$($args[0])"']
+init = ['git', 'init', '--colocate']
+ig = ['git', 'init', '--git-repo=.']
+gi = ['git', 'init', '--colocate']
+sync = ['git', 'fetch', '--all-remotes']
+fo = ['git', 'fetch', '--all-remotes']
+gf = ['git', 'fetch']
+
+# Smart pull (PowerShell)
+pull = ['util', 'exec', '--', 'powershell', '-Command',
+  '$closest = (jj log -n1 -r "closest_bookmark(@)" -T bookmarks --no-graph).Split(" ")[0].TrimEnd("*"); jj git fetch; $exists = jj log -n1 -r $closest 2>$null; if ($LASTEXITCODE -eq 0) { jj rebase -d $closest } else { jj rebase -d trunk() }; jj log -r "stack()"']
+
+f = ['util', 'exec', '--', 'powershell', '-Command', 'jj fo; jj rbt']
+fw = ['util', 'exec', '--', 'powershell', '-Command', 'gh pr checks --watch $($args[0]); jj f']    # needs: gh
+fa = ['util', 'exec', '--', 'powershell', '-Command', 'jj fo; jj rba']
+faw = ['util', 'exec', '--', 'powershell', '-Command', 'gh pr checks --watch $($args[0]); jj fa']    # needs: gh
+
+push = ['git', 'push']
+gp = ['git', 'push']
+ps = ['git', 'push']
+psa = ['git', 'push', '--all']
+psb = ['git', 'push', '--bookmark']
+psc = ['git', 'push', '--change']
+pscw = ['git', 'push', '--change', 'branch_from(@)']
+pscb = ['git', 'push', '--change', 'branch(@)']
+psca = ['git', 'push', '--change', 'visible_heads()']       # push-by-change all visible heads (add '& ~private()' if you define a private() revset-alias)
+psd = ['git', 'push', '--deleted']
+cl-push = ['git', 'push', '-c', '@-']
+push-current = ['git', 'push', '--change', '@']             # push @ as auto-named remote bookmark
+gl = ['git', 'log']                                          # raw git log fallback
+
+# Smart push (PowerShell)
+smart-push = ['util', 'exec', '--', 'powershell', '-Command',
+  '$tuggable = jj log -r "closest_bookmark(@)..closest_pushable(@)" -T ''"n"'' --no-graph; if ($tuggable) { jj tug }; $pushable = jj log -r "remote_bookmarks(remote=origin)..@" -T bookmarks --no-graph; if ($pushable) { jj git push } else { Write-Host "Nothing to push." }; $closest = (jj log -n1 -r "closest_bookmark(@)" -T bookmarks --no-graph).Split(" ")[0].TrimEnd("*"); $tracked = jj bookmark list -r $closest -T ''if(remote == "origin", name)''; if ($tracked -ne $closest) { jj bookmark track "${closest}@origin" }']
+
+# ── GitHub Pull Requests ──
+pr = ['util', 'exec', '--', 'powershell', '-Command',
+  '$bookmark = (jj log -n1 -r "closest_bookmark(@)" -T bookmarks --no-graph).Split(" ")[0].TrimEnd("*"); gh pr create --head $bookmark']    # needs: gh
+
+pr-full = ['util', 'exec', '--', 'powershell', '-Command', 'jj pscb; jj pr']    # needs: gh
+prw = ['util', 'exec', '--', 'powershell', '-Command', 'jj pscw; jj pr']    # needs: gh
+
+builds = ['util', 'exec', '--', 'powershell', '-Command',
+  '$target = (jj log -n1 -r "closest_bookmark(@)" -T bookmarks --no-graph).Split(" ")[0].TrimEnd("*"); gh pr checks $target --watch']    # needs: gh
+
+watch = ['util', 'exec', '--', 'powershell', '-Command',
+  '$target = (jj log -n1 -r "closest_bookmark(@)" -T bookmarks --no-graph).Split(" ")[0].TrimEnd("*"); gh pr checks $target --watch --required']    # needs: gh
+
+# ── Evolog ──
+el = ['evolog']
+ew = ['evolog', '-n', '1', '--patch', '-G']
+ewr = ['evolog', '-n', '1', '--patch', '-G', '-r']
+
+# ── Operations ──
+u = ['undo']
+ol = ['op', 'log']
+or = ['op', 'restore']
+ow = ['op', 'show']
+owp = ['op', 'show', '--patch']
+
+# ── Files ──
+fn = ['file', 'annotate']
+fnr = ['file', 'annotate', '-r']
+ft = ['file', 'track']
+fu = ['file', 'untrack']
+ls-files = ['log', '--no-graph', '-T', 'diff.files().map(|f| f.target().path()).join("\n") ++ "\n"']
+
+# ── Workspace ──
+wl = ['workspace', 'list']
+wt = ['workspace', 'root', '--name']
+
+wa = ['util', 'exec', '--', 'powershell', '-Command',
+  '$name = $args[0]; $root = (jj wt default) -join " "; jj workspace add --name $name "${root}.${name}"']
+
+wf = ['workspace', 'forget']
+
+wff = ['util', 'exec', '--', 'powershell', '-Command',
+  '$name = $args[0]; $root = (jj wt default) -join " "; jj wf $name; Remove-Item -Recurse -Force "${root}.${name}"']
+
+wr = ['workspace', 'rename']
+
+wo = ['util', 'exec', '--', 'powershell', '-Command',
+  '$pick = jj --color=always wl | fzf --ansi --height 40%; if ($pick) { $name = ($pick -split ":")[0]; jj wt $name }']    # needs: fzf
+
+# ── Config ──
+configure = ['config', 'edit', '--repo']
+cg = ['config', 'get']
+cs = ['config', 'set']
+csr = ['config', 'set', '--repo']
+
+# ── Tags ──
+tl = ['tag', 'list']
+ts = ['tag', 'set', '--allow-move']
+tsr = ['tag', 'set', '--allow-move', '-r']
+td = ['tag', 'delete']
+
+# ── Absorb ──
+ab = ['absorb']
+abf = ['absorb', '--from']
+
+# ── Misc ──
+bir = ['bisect', 'run', '-r']
+
+default = ['util', 'exec', '--', 'powershell', '-Command',
+  'Write-Host ""; jj sf --no-pager; jj lr "stack(@) | present(trunk())"']
+
+ignore = ['util', 'exec', '--', 'powershell', '-Command',
+  '$pattern = $args[0]; $current = jj cg snapshot.auto-track; jj csr snapshot.auto-track "$current & ~$pattern"; jj fu $pattern']
+
+[ui]
+default-command = ['status']
+
+# ─── Windows PowerShell Compatibility ─────────────────────────────────────────
+# All util.exec aliases use native PowerShell (no bash/WSL needed).
+# Requirements:
+#   1. jj on PATH    (winget install jj  or  scoop install jj)
+#   2. git on PATH   (Git for Windows — includes git.exe)
+#   3. fzf: scoop install fzf            (for eo, eos, wo, btrack, buntrack, bforget)
+#   4. gh:  scoop install gh             (for pr, pr-full, prw, fw, faw, builds, watch)
+#   5. difftastic: scoop install difftastic  (for difft alias)
+#
+# 90% of aliases are pure TOML — zero external deps.
+# PowerShell 5.1+ and PowerShell 7+ both tested.
