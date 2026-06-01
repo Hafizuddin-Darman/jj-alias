@@ -80,7 +80,7 @@ sf = ['log', '-r', '@', '-G', '-T', 'if(empty, "", diff.summary() ++ "\n")']
 
 ---
 
-## POWERSHELL NOTE — NOT FIXED (needs Windows testing)
+## POWERSHELL ISSUES — NOT FIXED (needs Windows testing)
 
 ### `pull` alias `$LASTEXITCODE` issue — Windows config
 
@@ -90,6 +90,23 @@ $exists = jj log -n1 -r $closest 2>$null; if ($LASTEXITCODE -eq 0) { ... }
 
 - `$LASTEXITCODE` captures exit code of the last *native* command, but PowerShell pipelines can reset it unexpectedly. Needs live Windows testing.
 - Left as-is — cannot verify on Linux.
+
+### TOML quoting — `''` inside single-quoted strings — Windows config
+
+Several PowerShell aliases use `''` (PowerShell escaped single quotes) inside TOML single-quoted strings. TOML does not allow escaped quotes inside single-quoted strings — `''` is not valid TOML escape syntax. This is a **pre-existing issue** from the original file, not introduced by this review.
+
+Affected aliases:
+- `eo` / `eos` — fzf template with `''..''` quoting
+- `btrack` / `buntrack` / `bforget` — `-T ''name ++ "\n"''`
+- `merge-branch` — `''$($args[0])''`
+- `branch-name` — `-T ''bookmarks.join(" ")''`
+- `smart-push` — `-T ''"n"''` and `-T ''if(remote == "origin", name)''`
+
+The `eo`/`eos` fix (changing from `builtin_log_compact` to `change_id.short()`) was applied but uses `''` quoting that TOML rejects. jj's own TOML parser also rejects these lines.
+
+**Status:** Revset-alias fixes (`last`, `branch_start`, `tracked_remote_bookmarks`, `~private`) applied successfully. TOML quoting fixes for the PowerShell `util.exec` shell-commands **require testing on Windows** to confirm the correct escaping — PowerShell quoting interacts with TOML quoting in non-obvious ways.
+
+**Action needed:** On Windows, test each PowerShell `util.exec` alias by loading the config and running `jj <alias>`. Fix quoting as needed. Consider using double-quoted TOML strings (`"...\"..."`) instead of single-quoted strings with `''`.
 
 ---
 
@@ -140,4 +157,6 @@ $exists = jj log -n1 -r $closest 2>$null; if ($LASTEXITCODE -eq 0) { ... }
 - **1 fragility FIXED:** fzf `cut -d" " -f1` on graph output → `--no-graph -T "change_id.short() ..."`
 - **2 new bugs FIXED:** `branch_start()` undefined → added `branch_start(x)` revset-alias; `~private()` undefined → simplified to `visible_heads()`
 - **1 PS issue deferred:** `$LASTEXITCODE` in `pull` — needs Windows testing
-- **Config quality:** Both TOML files structurally valid. All revset-aliases live-tested against jj 0.41.0.
+- **1 PS issue deferred:** `$LASTEXITCODE` in `pull` — needs Windows testing
+- **1 PS TOML issue deferred:** `''` inside single-quoted TOML strings invalid — needs Windows testing to fix quoting
+- **Config quality:** Ubuntu TOML live-validated with `jj --config-file` (parses + executes). All revset-aliases live-tested against jj 0.41.0. PowerShell TOML has pre-existing quoting issues in `util.exec` aliases.
